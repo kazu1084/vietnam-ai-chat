@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+
+  # ── MySQL ──────────────────────────────────────────────
+  db:
+    image: mysql:8.0
+    container_name: vietnam_chat_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: vietnam_chat
+      MYSQL_USER: vietnam_user
+      MYSQL_PASSWORD: vietnam_pass
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d   # 初期SQLがある場合
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Spring Boot アプリ ──────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vietnam_chat_app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      # DB接続
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: vietnam_chat
+      DB_USER: vietnam_user
+      DB_PASSWORD: vietnam_pass
+      # JWT（本番では必ず変更する）
+      JWT_SECRET: VietnamChatSecretKey_ChangeThisInProduction_MustBe32CharsOrMore
+      JWT_EXPIRATION_MS: 3600000
+      # Spring プロファイル
+      SPRING_PROFILES_ACTIVE: docker
+    volumes:
+      # ホットリロード用（開発時のみ。本番では削除する）
+      - ./target:/app/target
+
+volumes:
+  mysql_data:
